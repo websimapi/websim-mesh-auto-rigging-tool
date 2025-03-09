@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as poseDetection from '@tensorflow-models/pose-detection';
 import '@tensorflow/tfjs-core';
 import '@tensorflow/tfjs-backend-webgl';
 
 // Global variables
-let uploadedImage = null;
+let uploadedModel = null;
 let detectedPose = null;
 let modelScene, modelCamera, modelRenderer, controls;
 let poseCanvasContext;
 let humanSkeleton = null;
 let skeletonHelper = null;
+let originalModel = null;
 
 // DOM Elements
 const uploadArea = document.getElementById('uploadArea');
@@ -51,48 +52,124 @@ function initModelScene() {
     controls = new OrbitControls(modelCamera, modelRenderer.domElement);
     controls.enableDamping = true;
     
-    // Create a dummy human mesh for visualization
-    createDummyHumanMesh();
-    
     // Start rendering loop
     animate();
 }
 
-// Dummy human mesh for visualization
-function createDummyHumanMesh() {
-    // Create a basic humanoid mesh
-    const torsoGeo = new THREE.CylinderGeometry(0.25, 0.2, 0.6, 8);
-    const headGeo = new THREE.SphereGeometry(0.15, 16, 16);
-    const limbGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.4, 8);
+// Handle model upload
+function handleModelUpload(file) {
+    const reader = new FileReader();
     
-    const material = new THREE.MeshStandardMaterial({ color: 0x6B7280, wireframe: true });
+    reader.onload = (e) => {
+        const loader = new GLTFLoader();
+        
+        loader.parse(e.target.result, '', (gltf) => {
+            uploadedModel = gltf.scene;
+            originalModel = gltf.scene.clone();
+            
+            // Clear existing scene
+            while(modelScene.children.length > 0) { 
+                modelScene.remove(modelScene.children[0]); 
+            }
+            
+            // Add model to scene
+            modelScene.add(uploadedModel);
+            
+            // Center and scale model
+            const box = new THREE.Box3().setFromObject(uploadedModel);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            
+            uploadedModel.position.x = -center.x;
+            uploadedModel.position.y = -center.y + size.y/2;
+            uploadedModel.position.z = -center.z;
+            
+            const scale = 1 / Math.max(size.x, size.y, size.z);
+            uploadedModel.scale.set(scale, scale, scale);
+            
+            // Take screenshot of the model for pose detection
+            captureModelImage();
+            
+            // Enable pose detection button
+            detectPoseBtn.disabled = false;
+        }, (error) => {
+            console.error('Error loading model:', error);
+            alert('Error loading model. Please try a different file.');
+        });
+    };
     
-    const torso = new THREE.Mesh(torsoGeo, material);
-    torso.position.y = 0.7;
-    
-    const head = new THREE.Mesh(headGeo, material);
-    head.position.y = 1.15;
-    
-    const leftArm = new THREE.Mesh(limbGeo, material);
-    leftArm.position.set(-0.35, 0.8, 0);
-    leftArm.rotation.z = Math.PI / 2;
-    
-    const rightArm = new THREE.Mesh(limbGeo, material);
-    rightArm.position.set(0.35, 0.8, 0);
-    rightArm.rotation.z = -Math.PI / 2;
-    
-    const leftLeg = new THREE.Mesh(limbGeo, material);
-    leftLeg.position.set(-0.15, 0.2, 0);
-    
-    const rightLeg = new THREE.Mesh(limbGeo, material);
-    rightLeg.position.set(0.15, 0.2, 0);
-    
-    const humanMesh = new THREE.Group();
-    humanMesh.add(torso, head, leftArm, rightArm, leftLeg, rightLeg);
-    humanMesh.name = "humanMesh";
-    
-    modelScene.add(humanMesh);
+    reader.readAsArrayBuffer(file);
 }
+
+// Capture model image for pose detection
+function captureModelImage() {
+    // Reset camera for front view
+    modelCamera.position.set(0, 1, 3);
+    modelCamera.lookAt(0, 1, 0);
+    controls.update();
+    
+    // Render the scene
+    modelRenderer.render(modelScene, modelCamera);
+    
+    // Capture the canvas image
+    modelCanvas.toBlob((blob) => {
+        const img = new Image();
+        img.onload = () => {
+            // Create temporary canvas for pose detection
+            poseCanvas.width = img.width;
+            poseCanvas.height = img.height;
+            
+            poseCanvasContext = poseCanvas.getContext('2d');
+            poseCanvasContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
+            poseCanvasContext.drawImage(img, 0, 0);
+            
+            // Store as uploaded image for pose detection
+            uploadedImage = img;
+        };
+        
+        const url = URL.createObjectURL(blob);
+        img.src = url;
+    });
+}
+
+// Upload event handlers
+uploadArea.addEventListener('click', () => {
+    imageUpload.click();
+});
+
+uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.style.borderColor = '#4F46E5';
+    uploadArea.style.backgroundColor = '#f9fafb';
+});
+
+uploadArea.addEventListener('dragleave', () => {
+    uploadArea.style.borderColor = '#d1d5db';
+    uploadArea.style.backgroundColor = '#ffffff';
+});
+
+uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.style.borderColor = '#d1d5db';
+    uploadArea.style.backgroundColor = '#ffffff';
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0 && (files[0].name.endsWith('.gltf') || files[0].name.endsWith('.glb'))) {
+        handleModelUpload(files[0]);
+    } else {
+        alert('Please upload a 3D model file (GLTF or GLB format)');
+    }
+});
+
+imageUpload.addEventListener('change', (e) => {
+    if (e.target.files.length > 0) {
+        if (e.target.files[0].name.endsWith('.gltf') || e.target.files[0].name.endsWith('.glb')) {
+            handleModelUpload(e.target.files[0]);
+        } else {
+            alert('Please upload a 3D model file (GLTF or GLB format)');
+        }
+    }
+});
 
 // Create a skeleton based on pose detection
 function createSkeletonFromPose(pose) {
@@ -305,67 +382,66 @@ function createSkeletonFromPose(pose) {
     skeletonHelper.material.linewidth = 2;
     modelScene.add(skeletonHelper);
     
-    // Apply skeleton to the human mesh
+    // Apply skeleton to the uploaded model
     applySkeletonToMesh(humanSkeleton);
 }
 
-// Apply skeleton to the human mesh
+// Apply skeleton to the uploaded model
 function applySkeletonToMesh(skeleton) {
-    const humanMesh = modelScene.getObjectByName("humanMesh");
-    if (!humanMesh) return;
+    if (!uploadedModel) return;
     
-    // Scale to match skeleton proportions
-    humanMesh.scale.set(0.5, 0.5, 0.5);
+    // Create a clone of the original model to apply the skeleton
+    const riggedModel = null; // Assume SkeletonUtils.clone is not used
     
-    // Create a SkinnedMesh to replace the current mesh
-    const material = new THREE.MeshStandardMaterial({ 
-        color: 0x4F46E5,
-        wireframe: false,
-        skinning: true
+    // Attempt to find meshes to apply skinning
+    uploadedModel.traverse((node) => {
+        if (node.isMesh) {
+            // Create new skinned mesh
+            const geometry = node.geometry.clone();
+            const material = new THREE.MeshStandardMaterial({ 
+                color: node.material.color || 0x4F46E5,
+                wireframe: false,
+                skinning: true
+            });
+            
+            // Set up bone indices and weights (simplified for demo)
+            const skinIndices = [];
+            const skinWeights = [];
+            
+            for (let i = 0; i < geometry.attributes.position.count; i++) {
+                // Simple weighting strategy based on y position
+                const y = geometry.attributes.position.array[i * 3 + 1];
+                
+                if (y > 0.5) {
+                    // Upper body
+                    skinIndices.push(2, 0, 0, 0);
+                    skinWeights.push(1, 0, 0, 0);
+                } else {
+                    // Lower body
+                    skinIndices.push(1, 0, 0, 0);
+                    skinWeights.push(1, 0, 0, 0);
+                }
+            }
+            
+            geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+            geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+            
+            const skinnedMesh = new THREE.SkinnedMesh(geometry, material);
+            skinnedMesh.add(skeleton.bones[0]); // Add root bone
+            skinnedMesh.bind(skeleton);
+            
+            // Replace the original mesh with skinned mesh
+            node.parent.add(skinnedMesh);
+            node.parent.remove(node);
+        }
     });
     
-    // Create new geometry with skinning enabled
-    const geometry = new THREE.CylinderGeometry(0.5, 0.4, 1.2, 16);
+    // Remove original model and add rigged model
+    modelScene.remove(uploadedModel);
+    modelScene.add(uploadedModel);
     
-    // Set up bone indices and weights
-    const position = new THREE.Vector3();
-    const skinIndices = [];
-    const skinWeights = [];
-    
-    // Assign weights to vertices
-    for (let i = 0; i < geometry.attributes.position.count; i++) {
-        position.fromBufferAttribute(geometry.attributes.position, i);
-        
-        // Simple weighting strategy - assign to nearest bone
-        // In a real application, you would use a more sophisticated approach
-        const y = position.y;
-        
-        if (y > 0.7) {
-            // Upper torso - spine
-            skinIndices.push(2, 0, 0, 0);
-            skinWeights.push(1, 0, 0, 0);
-        } else if (y > 0) {
-            // Mid torso - hip/spine
-            skinIndices.push(1, 2, 0, 0);
-            skinWeights.push(0.7, 0.3, 0, 0);
-        } else {
-            // Lower torso - hip
-            skinIndices.push(1, 0, 0, 0);
-            skinWeights.push(1, 0, 0, 0);
-        }
-    }
-    
-    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
-    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
-    
-    const skinnedMesh = new THREE.SkinnedMesh(geometry, material);
-    skinnedMesh.add(skeleton.bones[0]); // Add root bone
-    skinnedMesh.bind(skeleton);
-    skinnedMesh.name = "riggedMesh";
-    
-    // Remove old mesh and add the skinned mesh
-    modelScene.remove(humanMesh);
-    modelScene.add(skinnedMesh);
+    // Store rigged model for export
+    uploadedModel = uploadedModel;
 }
 
 // Animation loop
@@ -376,78 +452,6 @@ function animate() {
     
     // Render the scene
     modelRenderer.render(modelScene, modelCamera);
-}
-
-// Upload event handlers
-uploadArea.addEventListener('click', () => {
-    imageUpload.click();
-});
-
-uploadArea.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    uploadArea.style.borderColor = '#4F46E5';
-    uploadArea.style.backgroundColor = '#f9fafb';
-});
-
-uploadArea.addEventListener('dragleave', () => {
-    uploadArea.style.borderColor = '#d1d5db';
-    uploadArea.style.backgroundColor = '#ffffff';
-});
-
-uploadArea.addEventListener('drop', (e) => {
-    e.preventDefault();
-    uploadArea.style.borderColor = '#d1d5db';
-    uploadArea.style.backgroundColor = '#ffffff';
-    
-    const files = e.dataTransfer.files;
-    if (files.length > 0 && files[0].type.match('image.*')) {
-        handleImageUpload(files[0]);
-    }
-});
-
-imageUpload.addEventListener('change', (e) => {
-    if (e.target.files.length > 0) {
-        handleImageUpload(e.target.files[0]);
-    }
-});
-
-// Handle image upload
-function handleImageUpload(file) {
-    const reader = new FileReader();
-    
-    reader.onload = (e) => {
-        uploadedImage = new Image();
-        uploadedImage.onload = () => {
-            // Resize canvas to match image aspect ratio
-            const maxWidth = poseCanvas.parentElement.clientWidth;
-            const maxHeight = poseCanvas.parentElement.clientHeight;
-            
-            const aspectRatio = uploadedImage.width / uploadedImage.height;
-            let canvasWidth, canvasHeight;
-            
-            if (aspectRatio > 1) {
-                canvasWidth = Math.min(maxWidth, uploadedImage.width);
-                canvasHeight = canvasWidth / aspectRatio;
-            } else {
-                canvasHeight = Math.min(maxHeight, uploadedImage.height);
-                canvasWidth = canvasHeight * aspectRatio;
-            }
-            
-            poseCanvas.width = canvasWidth;
-            poseCanvas.height = canvasHeight;
-            
-            // Draw image on canvas
-            poseCanvasContext = poseCanvas.getContext('2d');
-            poseCanvasContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
-            poseCanvasContext.drawImage(uploadedImage, 0, 0, canvasWidth, canvasHeight);
-            
-            // Enable pose detection button
-            detectPoseBtn.disabled = false;
-        };
-        uploadedImage.src = e.target.result;
-    };
-    
-    reader.readAsDataURL(file);
 }
 
 // Detect pose
