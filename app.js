@@ -463,13 +463,12 @@ async function detectPose() {
     
     try {
         // Load the BlazePose model
-        const model = poseDetection.SupportedModels.BlazePose;
         const detectorConfig = {
             runtime: 'tfjs',
             enableSmoothing: true,
             modelType: 'full'
         };
-        const detector = await poseDetection.createDetector(model, detectorConfig);
+        const detector = await poseDetection.createDetector('blazepose', detectorConfig);
         
         // Detect pose
         const poses = await detector.estimatePoses(uploadedImage, {
@@ -634,4 +633,3 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
-}();  // Closing the self-executing function that was opened at the beginning
