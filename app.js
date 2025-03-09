@@ -634,3 +634,4 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+}();  // Closing the self-executing function that was opened at the beginning
