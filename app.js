@@ -4,8 +4,6 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as poseDetection from '@tensorflow-models/pose-detection';
 import * as tf from '@tensorflow/tfjs';
-import '@tensorflow/tfjs-core';
-import '@tensorflow/tfjs-backend-webgl';
 
 !function() {
     // Global variables
