@@ -462,36 +462,35 @@ import '@tensorflow/tfjs-backend-webgl';
         loading.classList.remove('hidden');
         
         try {
-            // Load the BlazePose model
-            const detectorConfig = {
+            // Load the BlazePose model with explicit namespace reference
+            await poseDetection.createDetector(poseDetection.SupportedModels.BlazePose, {
                 runtime: 'tfjs',
                 enableSmoothing: true,
                 modelType: 'full'
-            };
-            const detector = await poseDetection.createDetector('blazepose', detectorConfig);
-            
-            // Detect pose
-            const poses = await detector.estimatePoses(uploadedImage, {
-                flipHorizontal: false,
-                maxPoses: 1
+            }).then(async detector => {
+                // Detect pose
+                const poses = await detector.estimatePoses(uploadedImage, {
+                    flipHorizontal: false,
+                    maxPoses: 1
+                });
+                
+                loading.classList.add('hidden');
+                
+                if (poses && poses.length > 0) {
+                    detectedPose = poses[0];
+                    
+                    // Draw pose on canvas
+                    drawPose(detectedPose);
+                    
+                    // Display joint information
+                    displayJointInfo(detectedPose);
+                    
+                    // Enable generate rig button
+                    generateRigBtn.disabled = false;
+                } else {
+                    alert('No pose detected. Try adjusting the camera angle or lighting.');
+                }
             });
-            
-            loading.classList.add('hidden');
-            
-            if (poses && poses.length > 0) {
-                detectedPose = poses[0];
-                
-                // Draw pose on canvas
-                drawPose(detectedPose);
-                
-                // Display joint information
-                displayJointInfo(detectedPose);
-                
-                // Enable generate rig button
-                generateRigBtn.disabled = false;
-            } else {
-                alert('No pose detected. Try adjusting the camera angle or lighting.');
-            }
         } catch (error) {
             loading.classList.add('hidden');
             console.error('Error detecting pose:', error);
@@ -633,5 +632,4 @@ import '@tensorflow/tfjs-backend-webgl';
             }
         });
     });
-
-}(); 
+}();
