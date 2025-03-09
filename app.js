@@ -630,3 +630,4 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+}();  // Closing the immediately invoked function expression that was opened at the beginning
