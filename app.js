@@ -6,6 +6,7 @@ import * as poseDetection from '@tensorflow-models/pose-detection';
 import '@tensorflow/tfjs-core';
 import '@tensorflow/tfjs-backend-webgl';
 
+!function() {
 // Global variables
 let uploadedModel = null;
 let detectedPose = null;
@@ -14,6 +15,7 @@ let poseCanvasContext;
 let humanSkeleton = null;
 let skeletonHelper = null;
 let originalModel = null;
+let uploadedImage = null;
 
 // DOM Elements
 const uploadArea = document.getElementById('uploadArea');
