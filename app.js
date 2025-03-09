@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as poseDetection from '@tensorflow-models/pose-detection';
+import * as tf from '@tensorflow/tfjs';
 import '@tensorflow/tfjs-core';
 import '@tensorflow/tfjs-backend-webgl';
 
@@ -462,11 +463,14 @@ import '@tensorflow/tfjs-backend-webgl';
         loading.classList.remove('hidden');
         
         try {
-            // Load the MoveNet model instead of BlazePose
+            // Load TensorFlow backend
+            await tf.ready();
+            
+            // Load the MoveNet model
             const detector = await poseDetection.createDetector(
                 poseDetection.SupportedModels.MoveNet,
                 {
-                    modelType: 'thunder',
+                    modelType: poseDetection.movenet.modelType.THUNDER,
                     enableSmoothing: true
                 }
             );
