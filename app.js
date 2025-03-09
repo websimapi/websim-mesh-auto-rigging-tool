@@ -462,7 +462,7 @@ import * as tf from '@tensorflow/tfjs';
         
         try {
             // Load TensorFlow backend
-            await tf.ready();
+            await tf.setBackend('webgl');
             
             // Load the MoveNet model
             const detector = await poseDetection.createDetector(
