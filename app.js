@@ -462,13 +462,14 @@ import * as tf from '@tensorflow/tfjs';
         
         try {
             // Load TensorFlow backend
-            await tf.setBackend('webgl');
+            await tf.ready();
+            await tf.getBackend('webgl') || await tf.setBackend('webgl');
             
             // Load the MoveNet model
             const detector = await poseDetection.createDetector(
                 poseDetection.SupportedModels.MoveNet,
                 {
-                    modelType: poseDetection.movenet.modelType.THUNDER,
+                    modelType: 'lightning',
                     enableSmoothing: true
                 }
             );
