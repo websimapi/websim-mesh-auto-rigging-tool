@@ -115,22 +115,18 @@ function captureModelImage() {
     
     // Capture the canvas image
     modelCanvas.toBlob((blob) => {
-        const img = new Image();
-        img.onload = () => {
+        const url = URL.createObjectURL(blob);
+        uploadedImage = new Image();
+        uploadedImage.onload = () => {
             // Create temporary canvas for pose detection
-            poseCanvas.width = img.width;
-            poseCanvas.height = img.height;
+            poseCanvas.width = uploadedImage.width;
+            poseCanvas.height = uploadedImage.height;
             
             poseCanvasContext = poseCanvas.getContext('2d');
             poseCanvasContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
-            poseCanvasContext.drawImage(img, 0, 0);
-            
-            // Store as uploaded image for pose detection
-            uploadedImage = img;
+            poseCanvasContext.drawImage(uploadedImage, 0, 0);
         };
-        
-        const url = URL.createObjectURL(blob);
-        img.src = url;
+        uploadedImage.src = url;
     });
 }
 
@@ -458,24 +454,32 @@ function animate() {
 
 // Detect pose
 async function detectPose() {
-    if (!uploadedImage) return;
+    if (!uploadedImage) {
+        alert('No model image available. Please upload a 3D model first.');
+        return;
+    }
     
     loading.classList.remove('hidden');
     
     try {
-        // Load the MoveNet model
+        // Load the BlazePose model
         const model = poseDetection.SupportedModels.BlazePose;
-        const detector = await poseDetection.createDetector(model, {
+        const detectorConfig = {
             runtime: 'tfjs',
+            enableSmoothing: true,
             modelType: 'full'
-        });
+        };
+        const detector = await poseDetection.createDetector(model, detectorConfig);
         
         // Detect pose
-        const poses = await detector.estimatePoses(uploadedImage);
+        const poses = await detector.estimatePoses(uploadedImage, {
+            flipHorizontal: false,
+            maxPoses: 1
+        });
         
         loading.classList.add('hidden');
         
-        if (poses.length > 0) {
+        if (poses && poses.length > 0) {
             detectedPose = poses[0];
             
             // Draw pose on canvas
@@ -487,12 +491,12 @@ async function detectPose() {
             // Enable generate rig button
             generateRigBtn.disabled = false;
         } else {
-            alert('No pose detected. Try a different image with a clearer human figure.');
+            alert('No pose detected. Try adjusting the camera angle or lighting.');
         }
     } catch (error) {
         loading.classList.add('hidden');
         console.error('Error detecting pose:', error);
-        alert('Error during pose detection. Please try again.');
+        alert('Error during pose detection: ' + error.message);
     }
 }
 
@@ -630,4 +634,3 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
-}();  // Closing the immediately invoked function expression that was opened at the beginning
